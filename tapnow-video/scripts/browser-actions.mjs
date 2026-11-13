@@ -668,13 +668,40 @@ export class TapnowPreparation {
       const mini=this.tab.playwright.locator('svg.react-flow__minimap-svg');
       await this.unique(mini,'canvas minimap');
       const path=await mini.evaluate((e,{v,dx,dy,gain})=>{
-        const r=e.getBoundingClientRect(),box=e.getAttribute('viewBox')?.trim().split(/\s+/).map(Number);
-        if(!box || box.length!==4 || !box.every(Number.isFinite) || !(box[2]>0 && box[3]>0))return null;
-        const s=Math.min(r.width/box[2],r.height/box[3]);
-        const from=[r.x+(r.width-box[2]*s)/2+((v.width/2-v.x)/v.scale-box[0])*s,
-          r.y+(r.height-box[3]*s)/2+((v.height/2-v.y)/v.scale-box[1])*s];
-        const to=[from[0]-dx/v.scale*s/gain,from[1]-dy/v.scale*s/gain];
-        const inside=p=>p[0]>r.x+3 && p[0]<r.right-3 && p[1]>r.y+3 && p[1]<r.bottom-3;
+        const r=e.getBoundingClientRect(),style=getComputedStyle(e);
+        const parts=e.getAttribute('viewBox')?.trim().split(/\s*,\s*|\s+/);
+        if(!parts || parts.length!==4 || parts.some(part=>!part))return null;
+        const [minX,minY,boxWidth,boxHeight]=parts.map(Number);
+        if(![minX,minY,boxWidth,boxHeight].every(Number.isFinite) || !(boxWidth>0 && boxHeight>0))return null;
+
+        // The SVG viewport is the CSS content box. Browser Use exposes its
+        // styles and bounds through read-only evaluate.
+        const contentAxis=(origin,screenSize,cssSize,borderStart,borderEnd,paddingStart,paddingEnd)=>{
+          const inset=Number.parseFloat(borderStart)+Number.parseFloat(paddingStart);
+          const totalInset=inset+Number.parseFloat(borderEnd)+Number.parseFloat(paddingEnd);
+          const size=Number.parseFloat(cssSize)-(style.boxSizing==='border-box'?totalInset:0);
+          return {size,project:offset=>origin+(inset+offset)*screenSize/(size+totalInset)};
+        };
+        const horizontal=contentAxis(r.x,r.width,style.width,style.borderLeftWidth,style.borderRightWidth,
+          style.paddingLeft,style.paddingRight);
+        const vertical=contentAxis(r.y,r.height,style.height,style.borderTopWidth,style.borderBottomWidth,
+          style.paddingTop,style.paddingBottom);
+        if(!(horizontal.size>0 && vertical.size>0))return null;
+        let sx=horizontal.size/boxWidth,sy=vertical.size/boxHeight,offsetX=0,offsetY=0;
+        const aspect=e.getAttribute('preserveAspectRatio')?.trim().replace(/^defer\s+/,'') || '';
+        if(!/^none(?:\s+(?:meet|slice))?$/.test(aspect)) {
+          const [,alignX='Mid',alignY='Mid',sizing]=aspect.match(/^x(Min|Mid|Max)Y(Min|Mid|Max)(?:\s+(meet|slice))?$/) || [];
+          const alignment={Min:0,Mid:.5,Max:1};
+          sx=sy=sizing==='slice'?Math.max(sx,sy):Math.min(sx,sy);
+          offsetX=(horizontal.size-boxWidth*sx)*alignment[alignX];
+          offsetY=(vertical.size-boxHeight*sy)*alignment[alignY];
+        }
+        const project=(worldX,worldY)=>[horizontal.project(offsetX+(worldX-minX)*sx),
+          vertical.project(offsetY+(worldY-minY)*sy)];
+        const centerX=(v.width/2-v.x)/v.scale,centerY=(v.height/2-v.y)/v.scale;
+        const from=project(centerX,centerY),to=project(centerX-dx/(v.scale*gain),centerY-dy/(v.scale*gain));
+        const inside=([x,y])=>x>=0 && x<innerWidth && y>=0 && y<innerHeight &&
+          x>r.x+3 && x<r.right-3 && y>r.y+3 && y<r.bottom-3;
         if(!inside(from) || !inside(to))return null;
         // The input layer can be a sibling of the SVG. Accept only a wrapper
         // with the same observed bounds, never an arbitrary page ancestor.

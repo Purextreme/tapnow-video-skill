@@ -91,23 +91,31 @@ test('short residual movement uses keyboard correction and records the completed
 // Browser callbacks execute against small public-DOM fixtures; native input is
 // simulated separately. No app connection or hidden browser state is used.
 const rect=(x,y,width,height)=>({x,y,width,height,right:x+width,bottom:y+height});
-function panFixture({blocked=false,gain=.85,moveNode=false,resize=false}={}) {
+function panFixture({blocked=false,gain=.85,moveNode=false,resize=false,border=0,
+  mapRect=rect(950,650,200,150),viewBox='-4000 -4000 12000 9000',aspect=null,unitsPerPixel=[60,60]}={}) {
   const canvas={nodes:[node('image-a',0,0)],edges:[],viewport:{x:0,y:0,width:1200,height:900,scale:.5}};
-  const r=rect(950,650,200,150),hit={},outside={};
+  const r=mapRect,hit={},outside={};
   const wrapper={getBoundingClientRect:()=>r,contains:e=>e===hit,parentElement:null};
   let parent=wrapper;
   // Vary wrapper depth: the navigation handler is not a fixed third ancestor.
   for(let i=0;i<5;i++)parent={getBoundingClientRect:()=>r,contains:()=>false,parentElement:parent};
-  const svg={getBoundingClientRect:()=>r,getAttribute:()=>'-4000 -4000 12000 9000',contains:()=>false,parentElement:parent};
+  const svg={getBoundingClientRect:()=>r,getAttribute:name=>({viewBox,preserveAspectRatio:aspect})[name]??null,
+    contains:()=>false,parentElement:parent};
+  const style={width:'200px',height:'150px',boxSizing:'border-box',
+    borderTopWidth:`${border}px`,borderBottomWidth:`${border}px`,borderLeftWidth:`${border}px`,borderRightWidth:`${border}px`,
+    paddingTop:'0px',paddingBottom:'0px',paddingLeft:'0px',paddingRight:'0px'};
   const mini={count:async()=>1,evaluate:async(fn,arg)=>vm.runInNewContext('('+fn.toString()+')(element,arg)',
-    {element:svg,arg,document:{elementFromPoint:()=>blocked?outside:hit}})};
+    {element:svg,arg,innerWidth:canvas.viewport.width,innerHeight:canvas.viewport.height,
+      getComputedStyle:()=>style,document:{elementFromPoint:()=>blocked?outside:hit}})};
   let shots=0,drags=0;
+  const paths=[];
   const c=new TapnowPreparation({tab:{playwright:{locator:()=>mini}},native:{getScreenshot:async()=>{shots++;},drag:async(a,b)=>{
-    drags++;canvas.viewport.x-=(b[0]-a[0])*60*.5*gain;canvas.viewport.y-=(b[1]-a[1])*60*.5*gain;
+    drags++;paths.push(Array.from(a).concat(Array.from(b)));
+    canvas.viewport.x-=(b[0]-a[0])*unitsPerPixel[0]*.5*gain;canvas.viewport.y-=(b[1]-a[1])*unitsPerPixel[1]*.5*gain;
     if(moveNode)canvas.nodes[0].x+=20;if(resize)canvas.viewport.width+=100;
   }}});
   c.readCanvas=async()=>structuredClone(canvas);
-  return {c,counts:()=>({shots,drags})};
+  return {c,paths,counts:()=>({shots,drags})};
 }
 
 test('minimap pan measures gain through a same-size wrapper and changes only the view',async()=>{
@@ -118,9 +126,28 @@ test('minimap pan measures gain through a same-size wrapper and changes only the
 
 test('occluded minimap, absent displacement, node movement and resize never cause blind retries',async()=>{
   for(const [options,pattern,drags] of [[{blocked:true},/occluded/,0],[{gain:0},/not observed/,1],
-    [{moveNode:true},/Pan changed nodes/,1],[{resize:true},/Viewport changed/,1]]) {
+    [{gain:1.8},/not observed/,1],[{moveNode:true},/Pan changed nodes/,1],[{resize:true},/Viewport changed/,1]]) {
     const f=panFixture(options);await assert.rejects(f.c.panTo(400,200),pattern);assert.equal(f.counts().drags,drags);
   }
+});
+
+test('minimap projects through the SVG content box and preserves per-axis scale',async()=>{
+  for (const [options, expected] of [
+    [{border:30,unitsPerPixel:[100,100]},[1042,729,1030,723]],
+    [{viewBox:'-4000,-4000,12000,6000',aspect:'none',unitsPerPixel:[60,40]},[1036.667,772.5,1016.667,757.5]],
+  ]) {
+    const f=panFixture({...options,gain:1});
+    const after=await f.c.panTo(600,300);
+    assert.equal(f.paths.length,1);
+    f.paths[0].forEach((value,index)=>assert.ok(Math.abs(value-expected[index])<.001));
+    assert.ok(Math.hypot(after.viewport.x-600,after.viewport.y-300)<.001);
+  }
+});
+
+test('partially clipped minimap refuses a drag that ends outside the browser viewport',async()=>{
+  const f=panFixture({mapRect:rect(1060,650,200,150)});
+  await assert.rejects(f.c.panTo(-2400,0),/offscreen or occluded/);
+  assert.deepEqual(f.counts(),{shots:0,drags:0});
 });
 
 function dragFixture({gain=1,extraSelection=false}={}) {
