@@ -4,7 +4,7 @@
 **完成条件**：画布身份已确认，最短可用路径明确，聊天区已收起，尚未提交生成。
 
 1. 使用当前连接暴露的 MCP schema，更新／重连后重新发现一次；同一批次复用能力快照，不在每个动作前反复健康检查。项目、资产 ID、任务与结果查询优先 MCP；独立查询可并发。不要读取令牌或绕过 OAuth。
-2. 通过 `routePreparation(catalog, request)` 检查实际字段和枚举。工具缺少精确型号、输入类型或参数时转浏览器。`create_video` 等直接付费的工具不能当 dry-run、草稿创建或速度探测入口；prepareOnly 始终转浏览器。
+2. 通过 `routePreparation(catalog, request)` 检查实际字段和枚举。工具缺少精确型号、输入类型或参数时转浏览器。`create_video` 等直接付费的工具不能当 dry-run、草稿创建或速度探测入口；prepareOnly 始终转浏览器。 已有参考片按[生成卡](03-video-preparation.md#mcp-视频参考与编辑)核对型号与 `video_ids`，可直接走 MCP。本地参考片按[素材卡](02-assets-navigation.md#参考视频的来源)取得 ID。
 3. 按 computer-use 当前文档复用已绑定浏览器和 tab。确认页面画布名称／URL与 MCP 项目 ID 一致；不重新打开同一 URL。
 4. `runPreparedFlow` 先关闭已识别的快捷键说明遮挡，再调用 `controller.collapseChat()`：识别 More options → Collapse chat，读取折叠面板宽度。折叠后 DOM 可能仍保留聊天文字，不能以文字是否存在判断成功。其他未知浮层不盲目关闭，局部检查后处理。
 5. 按 [运行约定](../script-runtime.md) 预先加载模块与请求，最后只用一行调用 `runPreparedFlow`。脚本不包含生成或 Agent Send。

@@ -36,6 +36,7 @@
 | 素材选择 | `show_library` | 需 Codex 支持 MCP Apps；面板不可用时用素材查询 |
 | 上传 | `upload_image` | 写入平台；真实附件 `image_file` 或现成 HTTPS `image_url` 二选一，按[素材卡](cards/02-assets-navigation.md)检查宿主交接条件，不公开本地私有素材 |
 | 图片、视频、电商组图、配图 | `create_image`、`create_video`、`create_product_shots`、`create_deck_visuals` | 可能直接付费提交；核对型号、参数及输出数量 |
+| 视频参考、源片编辑与翻译配音 | `create_video`、`dub_video` | 按当前型号区分 reference 和 edit，翻译配音单独计费。见[生成卡](cards/03-video-preparation.md#mcp-视频参考与编辑) |
 | 尺寸转换、存库 | `resize_for_platform`、`resize_for_platform_apply`、`save_to_library` | 会写入平台，即使不收费也须在任务范围内 |
 | 结果查询与下载地址 | `get_production_result` | 沿用提交返回的 `project_id` 和 `node_ids`，done 后的媒体地址可用于下载；不启动生成，不自动保存到本地 |
 

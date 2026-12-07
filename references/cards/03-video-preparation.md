@@ -1,5 +1,21 @@
 # 03 图片、视频、真实素材引用与模型对比
 
+## MCP 视频参考与编辑
+
+1. 用 `list_models({kind:"video",model})` 读取所选型号的 `mode_details`。要跟随预演片的运动或运镜，用 `mode:"reference"`，按用户指定顺序传 `video_ids`。效果帧、商品图等静态参考单独传 `image_ids`，提示词写清各自用途。视频 ID 来源见[素材卡](02-assets-navigation.md#参考视频的来源)。
+2. 要改动一段已有视频，查 `mode_details.edit`。支持时用 `mode:"edit"`，在 `video_ids` 里只传源片，可按型号另加参考图。时长与画幅继承源片，省略 `duration` 和 `aspect_ratio`。
+3. 带上目标 `project_id`，用完整参数调用 `estimate_generation_cost`。参考片会影响费用，编辑模式按源片长度计价。按已授权费用提交一次，再用回执的项目和节点 ID 查 `get_production_result`。仅核验能力时停在只读查询。
+
+2026-12-07 国际站实时型号查询显示，Seedance 2.5 正式版和 `seedance-2.5-draft` 在 reference 模式最多接收 10 段视频，`kling-4.0-preview` 最多 5 段。这三款中仅 `seedance-2.5` 列出 edit。以上为接口核验，未实测生成。执行时以当前型号的逐模式限制为准。用户指定参考音轨时，检查有无音频输入字段；当次 `create_video` 仅提供生成声音的 `generate_audio` 开关，需绑定音频素材时转画布核对。
+
+## MCP 视频翻译配音
+
+需要把视频对白译成另一种语言时，用 `dub_video(video_id, target_language)`，按来源传所属 `project_id`。当前工具要求源语音清晰可辨，为中文或英语。按实时工具说明核对媒体规格、源片时长对应费用及声音使用许可。声音复刻须有说话人同意，并遵守工具对公众人物等来源的限制。按授权提交后用 `get_production_result` 查回执节点，完成后核对目标语言和成片。
+
+## DOM 画布草稿与节点配置
+
+需要可编辑画布草稿、节点编辑，或指定输入角色／型号／参数无法通过 MCP 配置时，使用现有浏览器工作流，见[会话卡](01-session-routing.md)。
+
 **输入**：kind、title、精确 model、已有素材 ID＋title、prompt 或 promptParts、resolution、targetSeconds、audio；参考图和图片另传 aspect。
 **完成条件**：实际型号、模式、输入角色／顺序／连线、全部参数、提示词和 1 份数量一致，生成按钮可用，但未激活。
 
